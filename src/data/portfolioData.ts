@@ -58,10 +58,10 @@ export const DEFAULT_GALLERY_ITEMS: GalleryItem[] = [
 ];
 
 export const DEFAULT_BUDGET_OPTIONS = [
-  '< $5,000',
-  '$5,000 - $10,000',
-  '$10,000 - $25,000',
-  '$25,000+'
+  '$100 - $200',
+  '$200 - $1,000',
+  '$1,000 - $5,000',
+  '$5,000+'
 ];
 
 export const DEFAULT_SERVICE_OPTIONS = [
@@ -82,10 +82,10 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   "contactEmail": "soliman@solimanmedia.site",
   "contactPhone": "+201099313523",
   "budgetOptions": [
-    "< $5,000",
-    "$5,000 - $10,000",
-    "$10,000 - $25,000",
-    "$25,000+"
+    "$100 - $200",
+    "$200 - $1,000",
+    "$1,000 - $5,000",
+    "$5,000+"
   ],
   "serviceOptions": [
     "Web & AI Architecture",

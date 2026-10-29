@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import Lenis from 'lenis';
 import { CustomCursor } from './components/CustomCursor';
 import { BackgroundShader } from './components/BackgroundShader';
 import { Navbar } from './components/Navbar';
@@ -14,12 +15,12 @@ import { StatusDashboard } from './components/StatusDashboard';
 import { Contact } from './components/Contact';
 import { Footer } from './components/Footer';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
-import { DEFAULT_SITE_SETTINGS, PROJECTS_DATA, DEFAULT_GALLERY_ITEMS, PORTRAIT_IMAGE_URL } from './data/portfolioData';
+import { DEFAULT_SITE_SETTINGS, PROJECTS_DATA, DEFAULT_GALLERY_ITEMS, PORTRAIT_IMAGE_URL, DEFAULT_BUDGET_OPTIONS } from './data/portfolioData';
 import { Project, SiteSettings, ContactMessage } from './types';
 import { db } from './lib/firebase';
 import { doc, onSnapshot, setDoc, getDoc } from 'firebase/firestore';
 
-const SETTINGS_CACHE_KEY = 'mohamed_soliman_site_settings_v5';
+const SETTINGS_CACHE_KEY = 'mohamed_soliman_site_settings_v6';
 const PROJECTS_CACHE_KEY = 'mohamed_soliman_projects_v5';
 const MESSAGES_CACHE_KEY = 'mohamed_soliman_messages_v2';
 
@@ -33,7 +34,8 @@ try {
     'mohamed_soliman_site_settings_v1',
     'mohamed_soliman_site_settings_v2',
     'mohamed_soliman_site_settings_v3',
-    'mohamed_soliman_site_settings_v4'
+    'mohamed_soliman_site_settings_v4',
+    'mohamed_soliman_site_settings_v5'
   ];
   legacyKeys.forEach((key) => localStorage.removeItem(key));
 } catch {}
@@ -109,6 +111,19 @@ function sanitizeLoadedSettings(rawSettings: SiteSettings): SiteSettings {
   } else {
     settings.galleryItems = DEFAULT_GALLERY_ITEMS;
   }
+
+  // Sanitize budget options to guarantee new tiered ranges are applied
+  if (
+    !settings.budgetOptions ||
+    !Array.isArray(settings.budgetOptions) ||
+    settings.budgetOptions.length === 0 ||
+    settings.budgetOptions.includes('< $5,000') ||
+    settings.budgetOptions.includes('$5,000 - $10,000') ||
+    settings.budgetOptions.includes('$10,000 - $25,000')
+  ) {
+    settings.budgetOptions = DEFAULT_BUDGET_OPTIONS;
+  }
+
   return settings;
 }
 
@@ -160,6 +175,35 @@ export default function App() {
     window.scrollTo(0, 0);
   }, []);
 
+  // Initialize Lenis smooth, light, and elastic fluid scroll
+  useEffect(() => {
+    const lenis = new Lenis({
+      duration: 1.2,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      orientation: 'vertical',
+      gestureOrientation: 'vertical',
+      smoothWheel: true,
+      wheelMultiplier: 1.05,
+      touchMultiplier: 1.2,
+      infinite: false,
+    });
+
+    (window as any).lenis = lenis;
+
+    let animId: number;
+    function raf(time: number) {
+      lenis.raf(time);
+      animId = requestAnimationFrame(raf);
+    }
+    animId = requestAnimationFrame(raf);
+
+    return () => {
+      cancelAnimationFrame(animId);
+      lenis.destroy();
+      delete (window as any).lenis;
+    };
+  }, []);
+
   // Aggressive parallel fetch + real-time Firestore listeners for immediate, flawless data
   useEffect(() => {
     let isMounted = true;
@@ -198,6 +242,13 @@ export default function App() {
           const sanitized = sanitizeLoadedSettings(settingsData);
           setSiteSettings(sanitized);
           safeSaveToLocalStorage(SETTINGS_CACHE_KEY, sanitized);
+
+          const hadLegacyBudget = (rawData?.settings?.budgetOptions || rawData?.budgetOptions || []).some((b: string) =>
+            typeof b === 'string' && (b.includes('< $5,000') || b.includes('$5,000 - $10,000'))
+          );
+          if (hadLegacyBudget) {
+            setDoc(doc(db, 'portfolio', 'settings'), { settings: sanitized }, { merge: true }).catch(() => {});
+          }
         }
       }
 
@@ -402,14 +453,31 @@ export default function App() {
     }
   };
 
+  // Pause Lenis when admin modal is open to let user scroll cleanly inside modal
+  useEffect(() => {
+    if (isAdminModalOpen) {
+      (window as any).lenis?.stop();
+    } else {
+      (window as any).lenis?.start();
+    }
+  }, [isAdminModalOpen]);
+
   const scrollToContact = () => {
-    const el = document.getElementById('contact');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
+    if ((window as any).lenis) {
+      (window as any).lenis.scrollTo('#contact', { offset: -70, duration: 1.2 });
+    } else {
+      const el = document.getElementById('contact');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
   const scrollToAiStudio = () => {
-    const el = document.getElementById('ai-studio');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
+    if ((window as any).lenis) {
+      (window as any).lenis.scrollTo('#ai-studio', { offset: -70, duration: 1.2 });
+    } else {
+      const el = document.getElementById('ai-studio');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
   if (isAdminRoute) {

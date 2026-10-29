@@ -43,12 +43,14 @@ export const Gallery: React.FC<GalleryProps> = ({ galleryItems = [] }) => {
   useEffect(() => {
     if (selectedItem) {
       document.body.style.overflow = 'hidden';
+      (window as any).lenis?.stop();
       const handleKeyDown = (e: KeyboardEvent) => {
         if (e.key === 'Escape') setSelectedItem(null);
       };
       window.addEventListener('keydown', handleKeyDown);
       return () => {
         document.body.style.overflow = '';
+        (window as any).lenis?.start();
         window.removeEventListener('keydown', handleKeyDown);
       };
     }
@@ -542,6 +544,7 @@ export const Gallery: React.FC<GalleryProps> = ({ galleryItems = [] }) => {
           </button>
 
           <div
+            data-lenis-prevent
             className="relative w-full max-w-4xl bg-[#121618] border border-[#00daf3]/80 rounded-2xl overflow-hidden shadow-[0_0_60px_rgba(0,218,243,0.4)] my-auto text-left"
             onClick={(e) => e.stopPropagation()}
           >

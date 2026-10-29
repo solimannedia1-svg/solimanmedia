@@ -64,7 +64,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     name: 'Admin Direct Message',
     email: 'soliman@solimanmedia.site',
     projectType: 'Web & AI Architecture',
-    budget: '$5,000 - $10,000',
+    budget: '$100 - $200',
     message: ''
   });
   
@@ -695,7 +695,7 @@ export const QUICK_PROMPTS = ${JSON.stringify(QUICK_PROMPTS, null, 2)};
 
   return (
     <div className={isStandalonePage ? "fixed inset-0 z-[100] p-3 md:p-6 bg-[#0c0f10] overflow-y-auto flex flex-col justify-center items-center" : "fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/85 backdrop-blur-xl animate-fadeIn"}>
-      <div className={`glass-card max-w-6xl w-full flex flex-col shadow-2xl bg-[#111415] rounded-2xl border border-[#00daf3]/50 overflow-hidden ${isStandalonePage ? "min-h-[85vh] max-h-[95vh]" : "max-h-[92vh]"}`}>
+      <div data-lenis-prevent className={`glass-card max-w-6xl w-full flex flex-col shadow-2xl bg-[#111415] rounded-2xl border border-[#00daf3]/50 overflow-hidden ${isStandalonePage ? "min-h-[85vh] max-h-[95vh]" : "max-h-[92vh]"}`}>
         {/* Top Header Bar */}
         <div className="p-5 bg-[#171a1b] border-b border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -2484,7 +2484,7 @@ export const QUICK_PROMPTS = ${JSON.stringify(QUICK_PROMPTS, null, 2)};
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
-                          onClick={() => handleApplyBudgetPreset(['< $5,000', '$5,000 - $10,000', '$10,000 - $25,000', '$25,000+'])}
+                          onClick={() => handleApplyBudgetPreset(['$100 - $200', '$200 - $1,000', '$1,000 - $5,000', '$5,000+'])}
                           className="px-2.5 py-1 rounded bg-white/5 hover:bg-[#00daf3]/20 hover:text-[#00daf3] border border-white/10 text-[#c7c6ca] transition-all cursor-pointer"
                         >
                           💵 USD ($) Standard
@@ -2525,7 +2525,7 @@ export const QUICK_PROMPTS = ${JSON.stringify(QUICK_PROMPTS, null, 2)};
                             value={opt}
                             onChange={(e) => handleUpdateBudgetOption(idx, e.target.value)}
                             className="flex-1 bg-[#0c0f10] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-[#e1e3e4] font-mono-code focus:outline-none focus:border-[#00daf3]"
-                            placeholder="e.g. $5,000 - $10,000"
+                            placeholder="e.g. $200 - $1,000"
                           />
                           <div className="flex items-center gap-1">
                             <button

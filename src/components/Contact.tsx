@@ -22,7 +22,7 @@ export const Contact: React.FC<ContactProps> = ({ siteSettings = DEFAULT_SITE_SE
     name: '',
     email: '',
     projectType: serviceOptions[0] || 'Web & AI Architecture',
-    budget: budgetOptions[0] || '$5,000 - $10,000',
+    budget: budgetOptions[0] || '$100 - $200',
     message: ''
   });
 
@@ -150,7 +150,7 @@ export const Contact: React.FC<ContactProps> = ({ siteSettings = DEFAULT_SITE_SE
                     name: '',
                     email: '',
                     projectType: serviceOptions[0] || 'Web & AI Architecture',
-                    budget: budgetOptions[0] || '$5,000 - $10,000',
+                    budget: budgetOptions[0] || '$100 - $200',
                     message: ''
                   });
                 }}

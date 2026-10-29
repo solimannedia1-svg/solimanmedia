@@ -55,12 +55,14 @@ export const WorkShowcase: React.FC<WorkShowcaseProps> = ({
   useEffect(() => {
     if (selectedProject) {
       document.body.style.overflow = 'hidden';
+      (window as any).lenis?.stop();
       const handleKeyDown = (e: KeyboardEvent) => {
         if (e.key === 'Escape') setSelectedProject(null);
       };
       window.addEventListener('keydown', handleKeyDown);
       return () => {
         document.body.style.overflow = '';
+        (window as any).lenis?.start();
         window.removeEventListener('keydown', handleKeyDown);
       };
     }
@@ -337,6 +339,7 @@ export const WorkShowcase: React.FC<WorkShowcaseProps> = ({
           </button>
 
           <div
+            data-lenis-prevent
             className="glass-card max-w-3xl w-full my-auto rounded-2xl p-4 sm:p-8 border border-[#00daf3]/60 relative shadow-[0_0_40px_rgba(0,227,253,0.25)] bg-[#0e1112] text-left"
             onClick={(e) => e.stopPropagation()}
           >

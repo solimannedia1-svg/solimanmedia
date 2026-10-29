@@ -97,8 +97,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onTalkClick, onAiStudioClick, on
                 if (link.onClick) {
                   e.preventDefault();
                   link.onClick();
-                  const el = document.querySelector(link.href);
-                  if (el) el.scrollIntoView({ behavior: 'smooth' });
+                } else if (link.href.startsWith('#')) {
+                  e.preventDefault();
+                  if ((window as any).lenis) {
+                    (window as any).lenis.scrollTo(link.href, { offset: -70, duration: 1.2 });
+                  } else {
+                    const el = document.querySelector(link.href);
+                    if (el) el.scrollIntoView({ behavior: 'smooth' });
+                  }
                 }
               }}
               className="text-[#c7c6ca] hover:text-[#00daf3] transition-colors duration-300 interactive flex items-center gap-1 group"
@@ -165,8 +171,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onTalkClick, onAiStudioClick, on
                 if (link.onClick) {
                   e.preventDefault();
                   link.onClick();
-                  const el = document.querySelector(link.href);
-                  if (el) el.scrollIntoView({ behavior: 'smooth' });
+                } else if (link.href.startsWith('#')) {
+                  e.preventDefault();
+                  if ((window as any).lenis) {
+                    (window as any).lenis.scrollTo(link.href, { offset: -70, duration: 1.2 });
+                  } else {
+                    const el = document.querySelector(link.href);
+                    if (el) el.scrollIntoView({ behavior: 'smooth' });
+                  }
                 }
               }}
               className="text-[#e1e3e4] hover:text-[#00daf3] flex items-center justify-between py-2 border-b border-white/5"
