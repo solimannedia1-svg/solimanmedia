@@ -23,51 +23,69 @@ export const Contact: React.FC<ContactProps> = ({ siteSettings = DEFAULT_SITE_SE
     email: '',
     projectType: serviceOptions[0] || 'Web & AI Architecture',
     budget: budgetOptions[0] || '$100 - $200',
-    message: ''
+    message: '',
+    website: ''
   });
 
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [responseMsg, setResponseMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name || !form.email || !form.message) return;
 
     setSubmitting(true);
+    setErrorMsg('');
 
-    const newMessage: ContactMessage = {
-      id: 'msg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+    const payload = {
       name: form.name.trim(),
       email: form.email.trim(),
       projectType: form.projectType,
       budget: form.budget,
       message: form.message.trim(),
-      createdAt: new Date().toISOString(),
-      read: false
+      website: form.website
     };
 
     try {
-      await fetch('/api/contact', {
+      const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newMessage)
+        body: JSON.stringify(payload)
       });
-    } catch (err) {
-      console.warn('API contact error:', err);
-    }
 
-    try {
-      if (onSendMessage) {
-        onSendMessage(newMessage);
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        setErrorMsg(
+          typeof data?.error === 'string' && data.error
+            ? data.error
+            : 'Unable to send your message. Please check your details and try again.'
+        );
+        return;
       }
-    } catch (err) {
-      console.warn('SendMessage handler error:', err);
-    }
 
-    setSubmitted(true);
-    setResponseMsg(`Thank you ${form.name}! Mohamed Soliman has received your message.`);
-    setSubmitting(false);
+      if (onSendMessage && data?.id) {
+        onSendMessage({
+          id: data.id,
+          name: payload.name,
+          email: payload.email,
+          projectType: payload.projectType,
+          budget: payload.budget,
+          message: payload.message,
+          createdAt: data.createdAt || new Date().toISOString(),
+          read: false
+        });
+      }
+
+      setSubmitted(true);
+      setResponseMsg(`Thank you ${payload.name}! Mohamed Soliman has received your message.`);
+    } catch {
+      setErrorMsg('Network error while sending your message. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -146,12 +164,14 @@ export const Contact: React.FC<ContactProps> = ({ siteSettings = DEFAULT_SITE_SE
               <button
                 onClick={() => {
                   setSubmitted(false);
+                  setErrorMsg('');
                   setForm({
                     name: '',
                     email: '',
                     projectType: serviceOptions[0] || 'Web & AI Architecture',
                     budget: budgetOptions[0] || '$100 - $200',
-                    message: ''
+                    message: '',
+                    website: ''
                   });
                 }}
                 className="btn-primary mt-4 px-6 py-3 font-mono-code text-xs uppercase rounded font-bold"
@@ -161,6 +181,23 @@ export const Contact: React.FC<ContactProps> = ({ siteSettings = DEFAULT_SITE_SE
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+              {errorMsg && (
+                <div className="p-3 rounded-xl bg-red-950/80 border border-red-500/50 text-red-300 font-mono-code text-xs font-bold">
+                  {errorMsg}
+                </div>
+              )}
+
+              <input
+                type="text"
+                name="website"
+                value={form.website}
+                onChange={(e) => setForm({ ...form, website: e.target.value })}
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                className="hidden"
+              />
+
               <div className="grid md:grid-cols-2 gap-6">
                 <div>
                   <label className="block font-mono-code text-xs text-[#79797e] uppercase mb-2">

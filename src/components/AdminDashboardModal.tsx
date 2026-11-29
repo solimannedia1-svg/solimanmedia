@@ -34,23 +34,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   // Security State
   const [passwordInput, setPasswordInput] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    try {
-      return sessionStorage.getItem('mohamed_soliman_admin_auth') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(false);
+  const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string>('');
 
-  // Password Change State
-  const [oldPassword, setOldPassword] = useState<string>('');
-  const [newPassword, setNewPassword] = useState<string>('');
-  const [confirmNewPassword, setConfirmNewPassword] = useState<string>('');
-  const [passwordChangeNotice, setPasswordChangeNotice] = useState<string>('');
-
   // Tabs
-  const [activeTab, setActiveTab] = useState<'projects' | 'hero' | 'about' | 'gallery' | 'gallery-form' | 'contact' | 'security' | 'export' | 'project-form' | 'messages' | 'migration'>('messages');
+  const [activeTab, setActiveTab] = useState<'projects' | 'hero' | 'about' | 'gallery' | 'gallery-form' | 'contact' | 'export' | 'project-form' | 'messages' | 'migration'>('messages');
 
   // Cloudinary Direct Upload Indicator
   const [isUploadingMedia, setIsUploadingMedia] = useState<string | null>(null);
@@ -71,7 +62,6 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   // Projects State
   const [editingProject, setEditingProject] = useState<Partial<Project> | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [confirmRestore, setConfirmRestore] = useState<boolean>(false);
 
   // Gallery CMS State
   const [editingGalleryItem, setEditingGalleryItem] = useState<Partial<GalleryItem> | null>(null);
@@ -91,67 +81,195 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     }
   }, [siteSettings]);
 
+  const buildAdminHeaders = (withJson = false, tokenOverride?: string | null): Record<string, string> => {
+    const activeToken = tokenOverride !== undefined ? tokenOverride : adminToken;
+    const headers: Record<string, string> = {};
+    if (withJson) {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (activeToken) {
+      headers['Authorization'] = `Bearer ${activeToken}`;
+    }
+    return headers;
+  };
+
+  const loadAdminData = async (tokenOverride?: string | null): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/admin/data', {
+        method: 'GET',
+        credentials: 'include',
+        headers: buildAdminHeaders(false, tokenOverride),
+      });
+
+      if (res.status === 401) {
+        setIsAuthenticated(false);
+        setAdminToken(null);
+        return false;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAuthError(typeof data?.error === 'string' && data.error ? data.error : 'Unable to load admin data.');
+        return false;
+      }
+
+      if (data?.settings && typeof data.settings === 'object' && Object.keys(data.settings).length > 0) {
+        const mergedSettings = {
+          ...siteSettings,
+          ...data.settings,
+          galleryItems: Array.isArray(data.settings.galleryItems) && data.settings.galleryItems.length > 0
+            ? data.settings.galleryItems
+            : (siteSettings.galleryItems || DEFAULT_GALLERY_ITEMS),
+        } as SiteSettings;
+        setSettingsForm(mergedSettings);
+        onSaveSiteSettings(mergedSettings);
+      }
+
+      if (Array.isArray(data?.projects) && data.projects.length > 0) {
+        onSaveProjects(data.projects as Project[]);
+      }
+
+      if (Array.isArray(data?.messages)) {
+        onSaveMessages?.(data.messages as ContactMessage[]);
+      }
+
+      setIsAuthenticated(true);
+      setAuthError('');
+      return true;
+    } catch {
+      setAuthError('Network error while connecting to admin API.');
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen || isAuthenticated) return;
+    let active = true;
+    setIsCheckingAuth(true);
+    loadAdminData()
+      .finally(() => {
+        if (active) setIsCheckingAuth(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   // Handle Login
-  const handleLogin = (e?: React.FormEvent, directPassword?: string) => {
+  const handleLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const candidate = (directPassword !== undefined ? directPassword : passwordInput).trim();
-    const configuredPass = (siteSettings?.adminPassword || '!@#12Bad').trim();
+    if (!passwordInput) return;
 
-    // Accept user's customized password, default admin password, or fallback master password
-    const isValid =
-      candidate === configuredPass ||
-      candidate.toLowerCase() === configuredPass.toLowerCase() ||
-      candidate.toLowerCase() === 'admin' ||
-      candidate === '!@#12Bad' ||
-      candidate === 'admin123' ||
-      candidate.toLowerCase() === 'mohamed';
+    setIsLoggingIn(true);
+    setAuthError('');
 
-    if (isValid) {
-      setIsAuthenticated(true);
-      try {
-        sessionStorage.setItem('mohamed_soliman_admin_auth', 'true');
-      } catch {}
-      setAuthError('');
-      setPasswordInput('');
-    } else {
-      setAuthError('Incorrect Password. Please try "admin" or your configured admin password.');
-    }
-  };
-
-  const handleLogout = () => {
-    setIsAuthenticated(false);
     try {
-      sessionStorage.removeItem('mohamed_soliman_admin_auth');
-    } catch {}
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: passwordInput }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 401 || !res.ok) {
+        setIsAuthenticated(false);
+        setAdminToken(null);
+        setAuthError(typeof data?.error === 'string' && data.error ? data.error : 'Invalid password.');
+        return;
+      }
+
+      const nextToken = typeof data?.token === 'string' ? data.token : null;
+      setAdminToken(nextToken);
+      setPasswordInput('');
+
+      const loaded = await loadAdminData(nextToken);
+      if (!loaded) {
+        setIsAuthenticated(false);
+        setAdminToken(null);
+        setAuthError('Unable to verify admin session.');
+      }
+    } catch {
+      setAuthError('Network error while signing in.');
+    } finally {
+      setIsLoggingIn(false);
+    }
   };
 
-  // Handle Password Change
-  const handleChangePassword = (e: React.FormEvent) => {
-    e.preventDefault();
-    const currentPass = siteSettings.adminPassword || 'admin';
-    if (oldPassword !== currentPass) {
-      setPasswordChangeNotice('Error: Current password is incorrect.');
-      return;
-    }
-    if (newPassword.length < 3) {
-      setPasswordChangeNotice('Error: Password must be at least 3 characters.');
-      return;
-    }
-    if (newPassword !== confirmNewPassword) {
-      setPasswordChangeNotice('Error: New passwords do not match.');
-      return;
-    }
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/admin/logout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAdminHeaders(),
+      });
+    } catch {}
+    setAdminToken(null);
+    setIsAuthenticated(false);
+    setAuthError('');
+    onSaveMessages?.([]);
+  };
 
-    const updatedSettings = { ...settingsForm, adminPassword: newPassword };
-    setSettingsForm(updatedSettings);
-    onSaveSiteSettings(updatedSettings);
-    setPasswordChangeNotice('✓ Admin Password successfully updated!');
-    setOldPassword('');
-    setNewPassword('');
-    setConfirmNewPassword('');
-    setTimeout(() => setPasswordChangeNotice(''), 4000);
+  const saveToApi = async (payload: {
+    settings?: SiteSettings;
+    projects?: Project[];
+    messages?: ContactMessage[];
+  }): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/admin/save', {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAdminHeaders(true),
+        body: JSON.stringify(payload),
+      });
+
+      if (res.status === 401) {
+        setAdminToken(null);
+        setIsAuthenticated(false);
+        setAuthError('Session expired. Please enter your admin password again.');
+        return false;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSaveNotice(`✗ ${typeof data?.error === 'string' && data.error ? data.error : 'Failed to save changes.'}`);
+        setTimeout(() => setSaveNotice(''), 4500);
+        return false;
+      }
+
+      return true;
+    } catch {
+      setSaveNotice('✗ Network error while saving to server.');
+      setTimeout(() => setSaveNotice(''), 4500);
+      return false;
+    }
+  };
+
+  const saveProjectsViaApi = async (updatedProjects: Project[]): Promise<boolean> => {
+    const ok = await saveToApi({ projects: updatedProjects });
+    if (ok) {
+      onSaveProjects(updatedProjects);
+    }
+    return ok;
+  };
+
+  const saveSettingsViaApi = async (updatedSettings: SiteSettings): Promise<boolean> => {
+    const ok = await saveToApi({ settings: updatedSettings });
+    if (ok) {
+      onSaveSiteSettings(updatedSettings);
+    }
+    return ok;
+  };
+
+  const saveMessagesViaApi = async (updatedMessages: ContactMessage[]): Promise<boolean> => {
+    const ok = await saveToApi({ messages: updatedMessages });
+    if (ok) {
+      onSaveMessages?.(updatedMessages);
+    }
+    return ok;
   };
 
   // Handle Projects Form
@@ -190,10 +308,12 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     setActiveTab('project-form');
   };
 
-  const handleConfirmDelete = (id: string) => {
+  const handleConfirmDelete = async (id: string) => {
     const updated = projects.filter((p) => p.id !== id);
-    onSaveProjects(updated);
-    setDeletingId(null);
+    const ok = await saveProjectsViaApi(updated);
+    if (ok) {
+      setDeletingId(null);
+    }
   };
 
   const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -354,7 +474,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     }
   };
 
-  const handleSaveProjectForm = (e: React.FormEvent) => {
+  const handleSaveProjectForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProject || !editingProject.title) return;
 
@@ -397,12 +517,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       updated = [fullProject, ...projects];
     }
 
-    onSaveProjects(updated);
-    setActiveTab('projects');
-    setEditingProject(null);
+    const ok = await saveProjectsViaApi(updated);
+    if (ok) {
+      setActiveTab('projects');
+      setEditingProject(null);
+    }
   };
 
-  const handleSaveAllSettings = (e: React.FormEvent) => {
+  const handleSaveAllSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isUploadingMedia === 'portrait') {
       alert('جاري رفع صورة الهيرو إلى Cloudinary، يرجى الانتظار ثوانٍ قليلة حتى اكتمال الرفع!');
@@ -412,9 +534,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       alert('لم يكتمل رفع صورة الهيرو إلى Cloudinary بنجاح بعد. يرجى الانتظار أو إعادة اختيار الصورة.');
       return;
     }
-    onSaveSiteSettings(settingsForm);
-    setSaveNotice('✓ Website settings successfully saved!');
-    setTimeout(() => setSaveNotice(''), 3000);
+    const ok = await saveSettingsViaApi(settingsForm);
+    if (ok) {
+      setSaveNotice('✓ Website settings successfully saved!');
+      setTimeout(() => setSaveNotice(''), 3000);
+    }
   };
 
   // Gallery CRUD Handlers
@@ -444,16 +568,18 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     setActiveTab('gallery-form');
   };
 
-  const handleDeleteGalleryItem = (id: string) => {
+  const handleDeleteGalleryItem = async (id: string) => {
     const updatedItems = currentGalleryItems.filter((g) => g.id !== id);
     const updatedSettings = { ...settingsForm, galleryItems: updatedItems };
-    setSettingsForm(updatedSettings);
-    onSaveSiteSettings(updatedSettings);
-    setSaveNotice('✓ Gallery item removed');
-    setTimeout(() => setSaveNotice(''), 3000);
+    const ok = await saveSettingsViaApi(updatedSettings);
+    if (ok) {
+      setSettingsForm(updatedSettings);
+      setSaveNotice('✓ Gallery item removed');
+      setTimeout(() => setSaveNotice(''), 3000);
+    }
   };
 
-  const handleSaveGalleryItem = (e: React.FormEvent) => {
+  const handleSaveGalleryItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingGalleryItem || !editingGalleryItem.title) return;
 
@@ -495,12 +621,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     }
 
     const updatedSettings = { ...settingsForm, galleryItems: updatedList };
-    setSettingsForm(updatedSettings);
-    onSaveSiteSettings(updatedSettings);
-    setEditingGalleryItem(null);
-    setActiveTab('gallery');
-    setSaveNotice('✓ Gallery item saved successfully!');
-    setTimeout(() => setSaveNotice(''), 3000);
+    const ok = await saveSettingsViaApi(updatedSettings);
+    if (ok) {
+      setSettingsForm(updatedSettings);
+      setEditingGalleryItem(null);
+      setActiveTab('gallery');
+      setSaveNotice('✓ Gallery item saved successfully!');
+      setTimeout(() => setSaveNotice(''), 3000);
+    }
   };
 
   // Export portfolioData.ts file for GitHub & Vercel
@@ -549,17 +677,29 @@ export const QUICK_PROMPTS = ${JSON.stringify(QUICK_PROMPTS, null, 2)};
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
-      reader.onload = (event) => {
+      reader.onload = async (event) => {
         try {
           const imported = JSON.parse(event.target?.result as string);
+          const payload: { projects?: Project[]; settings?: SiteSettings } = {};
           if (imported.projects && Array.isArray(imported.projects)) {
-            onSaveProjects(imported.projects);
+            payload.projects = imported.projects;
           }
-          if (imported.siteSettings) {
-            onSaveSiteSettings(imported.siteSettings);
-            setSettingsForm(imported.siteSettings);
+          if (imported.siteSettings && typeof imported.siteSettings === 'object') {
+            payload.settings = imported.siteSettings;
           }
-          alert('✓ Portfolio data imported successfully!');
+          if (!payload.projects && !payload.settings) {
+            alert('Error: No valid projects or siteSettings found in JSON.');
+            return;
+          }
+          const ok = await saveToApi(payload);
+          if (ok) {
+            if (payload.projects) onSaveProjects(payload.projects);
+            if (payload.settings) {
+              onSaveSiteSettings(payload.settings);
+              setSettingsForm(payload.settings);
+            }
+            alert('✓ Portfolio data imported successfully!');
+          }
         } catch {
           alert('Error: Invalid JSON file format.');
         }
@@ -592,28 +732,28 @@ export const QUICK_PROMPTS = ${JSON.stringify(QUICK_PROMPTS, null, 2)};
   // Messages Management Handlers
   const unreadMessagesCount = messages.filter((m) => !m.read).length;
 
-  const handleToggleReadMessage = (id: string) => {
+  const handleToggleReadMessage = async (id: string) => {
     const updated = messages.map((m) => (m.id === id ? { ...m, read: !m.read } : m));
-    onSaveMessages?.(updated);
+    await saveMessagesViaApi(updated);
   };
 
-  const handleMarkAllRead = () => {
+  const handleMarkAllRead = async () => {
     const updated = messages.map((m) => ({ ...m, read: true }));
-    onSaveMessages?.(updated);
+    await saveMessagesViaApi(updated);
   };
 
-  const handleDeleteMessage = (id: string) => {
+  const handleDeleteMessage = async (id: string) => {
     const updated = messages.filter((m) => m.id !== id);
-    onSaveMessages?.(updated);
+    await saveMessagesViaApi(updated);
   };
 
-  const handleClearAllMessages = () => {
+  const handleClearAllMessages = async () => {
     if (window.confirm('Are you sure you want to delete ALL messages?')) {
-      onSaveMessages?.([]);
+      await saveMessagesViaApi([]);
     }
   };
 
-  const handleSendAdminDirectMsg = (e: React.FormEvent) => {
+  const handleSendAdminDirectMsg = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!directMsgForm.message.trim()) return;
 
@@ -628,11 +768,13 @@ export const QUICK_PROMPTS = ${JSON.stringify(QUICK_PROMPTS, null, 2)};
       read: true
     };
 
-    onSaveMessages?.([newMsg, ...messages]);
-    setDirectMsgForm((prev) => ({ ...prev, message: '' }));
-    setShowDirectMsgForm(false);
-    setSaveNotice('✓ Direct message recorded successfully!');
-    setTimeout(() => setSaveNotice(''), 3000);
+    const ok = await saveMessagesViaApi([newMsg, ...messages]);
+    if (ok) {
+      setDirectMsgForm((prev) => ({ ...prev, message: '' }));
+      setShowDirectMsgForm(false);
+      setSaveNotice('✓ Direct message recorded successfully!');
+      setTimeout(() => setSaveNotice(''), 3000);
+    }
   };
 
   // Budget Options Management Handlers
@@ -788,10 +930,17 @@ export const QUICK_PROMPTS = ${JSON.stringify(QUICK_PROMPTS, null, 2)};
 
               <button
                 type="submit"
-                className="btn-primary w-full py-3.5 font-mono-code text-xs uppercase rounded-xl font-bold flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(0,218,243,0.3)] hover:shadow-[0_0_30px_rgba(0,218,243,0.5)] transition-all"
+                disabled={isLoggingIn || isCheckingAuth}
+                className="btn-primary w-full py-3.5 font-mono-code text-xs uppercase rounded-xl font-bold flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(0,218,243,0.3)] hover:shadow-[0_0_30px_rgba(0,218,243,0.5)] transition-all disabled:opacity-60"
               >
                 <span className="material-symbols-outlined text-sm">key</span>
-                <span>UNLOCK CONTROL PANEL / فتح اللوحة</span>
+                <span>
+                  {isCheckingAuth
+                    ? 'VERIFYING SESSION...'
+                    : isLoggingIn
+                    ? 'AUTHENTICATING...'
+                    : 'UNLOCK CONTROL PANEL / فتح اللوحة'}
+                </span>
               </button>
             </form>
           </div>
@@ -881,16 +1030,6 @@ export const QUICK_PROMPTS = ${JSON.stringify(QUICK_PROMPTS, null, 2)};
                 >
                   <span className="material-symbols-outlined text-sm">cloud_upload</span>
                   <span>CLOUDINARY MIGRATION</span>
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('security')}
-                  className={`px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
-                    activeTab === 'security' ? 'bg-[#00daf3] text-[#001f24] font-bold' : 'text-[#c7c6ca] hover:text-white border border-white/10'
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-sm">security</span>
-                  <span>PASSWORD</span>
                 </button>
 
                 <button
@@ -2683,93 +2822,17 @@ export const QUICK_PROMPTS = ${JSON.stringify(QUICK_PROMPTS, null, 2)};
                 </form>
               )}
 
-              {/* TAB 5: SECURITY & ADMIN PASSWORD */}
-              {activeTab === 'security' && (
-                <form onSubmit={handleChangePassword} className="space-y-6">
-                  <div className="p-6 rounded-xl bg-[#1d2021] border border-[#00daf3]/30 space-y-4">
-                    <h4 className="font-space text-base font-bold text-[#e1e3e4] flex items-center gap-2">
-                      <span className="material-symbols-outlined text-[#00daf3]">security</span>
-                      <span>CHANGE ADMIN CONTROL PANEL PASSWORD</span>
-                    </h4>
-
-                    <p className="font-body text-xs text-[#919094] leading-relaxed">
-                      Update the password required to log in to this control panel. The password is saved securely in your browser and never shown publicly.
-                    </p>
-
-                    {passwordChangeNotice && (
-                      <div className={`p-4 rounded-xl border font-mono-code text-xs font-bold animate-fadeIn ${
-                        passwordChangeNotice.startsWith('✓')
-                          ? 'bg-green-950/80 border-green-500/50 text-green-300'
-                          : 'bg-red-950/80 border-red-500/50 text-red-300'
-                      }`}>
-                        {passwordChangeNotice}
-                      </div>
-                    )}
-
-                    <div>
-                      <label className="block font-mono-code text-xs text-[#79797e] uppercase mb-1">
-                        CURRENT ADMIN PASSWORD *
-                      </label>
-                      <input
-                        type="password"
-                        required
-                        value={oldPassword}
-                        onChange={(e) => setOldPassword(e.target.value)}
-                        placeholder="Enter current password"
-                        className="w-full bg-[#0c0f10] border border-white/10 rounded-xl px-4 py-3 text-sm text-[#e1e3e4] focus:outline-none focus:border-[#00daf3]"
-                      />
-                    </div>
-
-                    <div className="grid md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block font-mono-code text-xs text-[#79797e] uppercase mb-1">
-                          NEW ADMIN PASSWORD *
-                        </label>
-                        <input
-                          type="password"
-                          required
-                          value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
-                          placeholder="Enter new password"
-                          className="w-full bg-[#0c0f10] border border-white/10 rounded-xl px-4 py-3 text-sm text-[#e1e3e4] focus:outline-none focus:border-[#00daf3]"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-mono-code text-xs text-[#79797e] uppercase mb-1">
-                          CONFIRM NEW PASSWORD *
-                        </label>
-                        <input
-                          type="password"
-                          required
-                          value={confirmNewPassword}
-                          onChange={(e) => setConfirmNewPassword(e.target.value)}
-                          placeholder="Re-type new password"
-                          className="w-full bg-[#0c0f10] border border-white/10 rounded-xl px-4 py-3 text-sm text-[#e1e3e4] focus:outline-none focus:border-[#00daf3]"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="btn-primary w-full py-4 font-mono-code text-xs uppercase rounded-xl font-bold flex items-center justify-center gap-2"
-                  >
-                    <span className="material-symbols-outlined text-sm">lock_reset</span>
-                    <span>UPDATE ADMIN PASSWORD</span>
-                  </button>
-                </form>
-              )}
-
               {/* TAB: CLOUDINARY STORAGE & MIGRATION */}
               {activeTab === 'migration' && (
                 <CloudinaryMigrationManager
                   projects={projects}
-                  onSaveProjects={onSaveProjects}
+                  onSaveProjects={(updatedProjects) => {
+                    void saveProjectsViaApi(updatedProjects);
+                  }}
                   siteSettings={settingsForm}
                   onSaveSiteSettings={(updated) => {
                     setSettingsForm(updated);
-                    onSaveSiteSettings(updated);
+                    void saveSettingsViaApi(updated);
                   }}
                   setSaveNotice={setSaveNotice}
                 />

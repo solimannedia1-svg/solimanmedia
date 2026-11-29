@@ -48,9 +48,6 @@ export interface SiteSettings {
   // Custom Budget & Service Options
   budgetOptions?: string[];
   serviceOptions?: string[];
-  
-  // Security
-  adminPassword: string;
 
   // About Section CMS
   aboutHeading?: string;

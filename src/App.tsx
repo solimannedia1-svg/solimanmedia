@@ -18,12 +18,9 @@ import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { Preloader } from './components/Preloader';
 import { DEFAULT_SITE_SETTINGS, PROJECTS_DATA, DEFAULT_GALLERY_ITEMS, PORTRAIT_IMAGE_URL, DEFAULT_BUDGET_OPTIONS } from './data/portfolioData';
 import { Project, SiteSettings, ContactMessage } from './types';
-import { db } from './lib/firebase';
-import { doc, onSnapshot, setDoc, getDoc } from 'firebase/firestore';
 
 const SETTINGS_CACHE_KEY = 'mohamed_soliman_site_settings_v6';
 const PROJECTS_CACHE_KEY = 'mohamed_soliman_projects_v5';
-const MESSAGES_CACHE_KEY = 'mohamed_soliman_messages_v2';
 
 // Purge legacy cache keys from previous versions to prevent showing outdated projects
 try {
@@ -36,7 +33,8 @@ try {
     'mohamed_soliman_site_settings_v2',
     'mohamed_soliman_site_settings_v3',
     'mohamed_soliman_site_settings_v4',
-    'mohamed_soliman_site_settings_v5'
+    'mohamed_soliman_site_settings_v5',
+    'mohamed_soliman_messages_v2'
   ];
   legacyKeys.forEach((key) => localStorage.removeItem(key));
 } catch {}
@@ -147,14 +145,7 @@ export default function App() {
     }
   });
 
-  const [messages, setMessages] = useState<ContactMessage[]>(() => {
-    try {
-      const saved = localStorage.getItem(MESSAGES_CACHE_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [messages, setMessages] = useState<ContactMessage[]>([]);
 
   // Controls the instant real-time synchronization barrier
   const [isInitialSyncing, setIsInitialSyncing] = useState<boolean>(() => {
@@ -205,147 +196,61 @@ export default function App() {
     };
   }, []);
 
-  // Aggressive parallel fetch + real-time Firestore listeners for immediate, flawless data
+  // Load public settings and projects from GET /api/public
   useEffect(() => {
     let isMounted = true;
     let syncSettled = false;
+    const controller = new AbortController();
 
-    // Safety timeout: Unlock UI within 1.2s max if user is offline or on slow network
+    // Safety timeout: Unlock UI within 1.5s max if user is offline or on slow network
     const safetyTimeout = setTimeout(() => {
       if (isMounted && !syncSettled) {
         syncSettled = true;
         setIsInitialSyncing(false);
       }
-    }, 1200);
+    }, 1500);
 
     const markSyncComplete = () => {
       if (!syncSettled && isMounted) {
         syncSettled = true;
         clearTimeout(safetyTimeout);
-        // Small buffer ensuring React DOM updates are committed before fading splash
         setTimeout(() => {
           if (isMounted) setIsInitialSyncing(false);
         }, 120);
       }
     };
 
-    // 1. Fast direct parallel getDoc calls for instant cloud data fetch
-    Promise.allSettled([
-      getDoc(doc(db, 'portfolio', 'settings')),
-      getDoc(doc(db, 'portfolio', 'projects'))
-    ]).then(([settingsSnap, projectsSnap]) => {
-      if (!isMounted) return;
+    fetch('/api/public', { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Public API error');
+        return res.json();
+      })
+      .then((data) => {
+        if (!isMounted || !data || typeof data !== 'object') return;
 
-      if (settingsSnap.status === 'fulfilled' && settingsSnap.value.exists()) {
-        const rawData = settingsSnap.value.data();
-        const settingsData = (rawData?.settings || rawData) as SiteSettings;
-        if (settingsData && (settingsData.name || settingsData.title)) {
-          const sanitized = sanitizeLoadedSettings(settingsData);
+        if (data.settings && (data.settings.name || data.settings.title)) {
+          const sanitized = sanitizeLoadedSettings(data.settings as SiteSettings);
           setSiteSettings(sanitized);
           safeSaveToLocalStorage(SETTINGS_CACHE_KEY, sanitized);
-
-          const hadLegacyBudget = (rawData?.settings?.budgetOptions || rawData?.budgetOptions || []).some((b: string) =>
-            typeof b === 'string' && (b.includes('< $5,000') || b.includes('$5,000 - $10,000'))
-          );
-          if (hadLegacyBudget) {
-            setDoc(doc(db, 'portfolio', 'settings'), { settings: sanitized }, { merge: true }).catch(() => {});
-          }
         }
-      }
 
-      if (projectsSnap.status === 'fulfilled' && projectsSnap.value.exists()) {
-        const rawData = projectsSnap.value.data();
-        const items = Array.isArray(rawData?.items)
-          ? rawData.items
-          : Array.isArray(rawData?.projects)
-          ? rawData.projects
-          : null;
-        if (items && items.length > 0) {
-          const sanitized = sanitizeLoadedProjects(items);
+        if (Array.isArray(data.projects) && data.projects.length > 0) {
+          const sanitized = sanitizeLoadedProjects(data.projects as Project[]);
           setProjects(sanitized);
           safeSaveToLocalStorage(PROJECTS_CACHE_KEY, sanitized);
         }
-      }
-
-      markSyncComplete();
-    }).catch(() => {
-      markSyncComplete();
-    });
-
-    // 2. Real-time onSnapshot listeners for ongoing live updates
-    const unsubSettings = onSnapshot(doc(db, 'portfolio', 'settings'), (snapshot) => {
-      if (snapshot.exists() && isMounted) {
-        const rawData = snapshot.data();
-        const settingsData = (rawData?.settings || rawData) as SiteSettings;
-        if (settingsData && (settingsData.name || settingsData.title)) {
-          const sanitized = sanitizeLoadedSettings(settingsData);
-          setSiteSettings(sanitized);
-          safeSaveToLocalStorage(SETTINGS_CACHE_KEY, sanitized);
-          markSyncComplete();
-        }
-      }
-    }, (err) => {
-      console.warn('Firestore settings listener info:', err);
-      markSyncComplete();
-    });
-
-    const unsubProjects = onSnapshot(doc(db, 'portfolio', 'projects'), (snapshot) => {
-      if (snapshot.exists() && isMounted) {
-        const rawData = snapshot.data();
-        const items = Array.isArray(rawData?.items)
-          ? rawData.items
-          : Array.isArray(rawData?.projects)
-          ? rawData.projects
-          : null;
-        if (items && items.length > 0) {
-          const localStored = localStorage.getItem(PROJECTS_CACHE_KEY);
-          let localProjects: Project[] = [];
-          if (localStored) {
-            try { localProjects = JSON.parse(localStored); } catch {}
-          }
-
-          const mergedProjects = items.map((remoteProj: Project) => {
-            const localMatch = localProjects.find((lp) => lp.id === remoteProj.id);
-            if (
-              localMatch &&
-              localMatch.videoUrl &&
-              localMatch.videoUrl.startsWith('data:video') &&
-              (!remoteProj.videoUrl || remoteProj.videoUrl.includes('...[large video'))
-            ) {
-              return { ...remoteProj, videoUrl: localMatch.videoUrl };
-            }
-            return remoteProj;
-          });
-
-          const sanitized = sanitizeLoadedProjects(mergedProjects);
-          setProjects(sanitized);
-          safeSaveToLocalStorage(PROJECTS_CACHE_KEY, sanitized);
-          markSyncComplete();
-        }
-      }
-    }, (err) => {
-      console.warn('Firestore projects listener info:', err);
-      markSyncComplete();
-    });
-
-    const unsubMessages = onSnapshot(doc(db, 'portfolio', 'messages'), (snapshot) => {
-      if (snapshot.exists() && isMounted) {
-        const data = snapshot.data();
-        if (data && Array.isArray(data.items)) {
-          setMessages(data.items);
-          safeSaveToLocalStorage(MESSAGES_CACHE_KEY, data.items);
-        }
-      }
-    }, (err) => {
-      console.warn('Firestore messages listener info:', err);
-    });
+      })
+      .catch(() => {
+        // Fallback cleanly to cached/default data
+      })
+      .finally(() => {
+        markSyncComplete();
+      });
 
     return () => {
       isMounted = false;
       clearTimeout(safetyTimeout);
-      unsubSettings();
-      unsubProjects();
-      unsubMessages();
+      controller.abort();
     };
   }, []);
 
@@ -394,64 +299,34 @@ export default function App() {
     currentRoute === '/admin/' ||
     currentHash === '#admin';
 
-  const handleSaveSiteSettings = async (newSettings: SiteSettings) => {
-    setSiteSettings(newSettings);
-    safeSaveToLocalStorage(SETTINGS_CACHE_KEY, newSettings);
-    try {
-      await setDoc(doc(db, 'portfolio', 'settings'), newSettings);
-    } catch (e) {
-      console.error('Error writing settings to Firestore:', e);
-    }
+  const handleSaveSiteSettings = (newSettings: SiteSettings) => {
+    const sanitized = sanitizeLoadedSettings(newSettings);
+    setSiteSettings(sanitized);
+    safeSaveToLocalStorage(SETTINGS_CACHE_KEY, sanitized);
   };
 
-  const handleSaveMessages = async (newMessages: ContactMessage[]) => {
+  const handleSaveMessages = (newMessages: ContactMessage[]) => {
     setMessages(newMessages);
-    safeSaveToLocalStorage(MESSAGES_CACHE_KEY, newMessages);
-    try {
-      await setDoc(doc(db, 'portfolio', 'messages'), { items: newMessages });
-    } catch (e) {
-      console.error('Error writing messages to Firestore:', e);
-    }
   };
 
   const handleSendMessage = (msg: ContactMessage) => {
-    const updated = [msg, ...messages];
-    handleSaveMessages(updated);
+    setMessages((prev) => [msg, ...prev]);
   };
 
-  const handleSaveProjects = async (newProjects: Project[]) => {
-    setProjects(newProjects);
-    safeSaveToLocalStorage(PROJECTS_CACHE_KEY, newProjects);
-
-    try {
-      // Clean oversized data URLs if necessary so Firestore 1MB limit is respected
-      const firestoreCleanProjects = newProjects.map((p) => {
-        if (p.videoUrl && p.videoUrl.startsWith('data:') && p.videoUrl.length > 950000) {
-          // If a base64 video is too large for single Firestore doc, keep local blob or clear for firestore
-          return { ...p, videoUrl: p.videoUrl.slice(0, 100) + '...[large video stored locally]' };
-        }
-        return p;
-      });
-      await setDoc(doc(db, 'portfolio', 'projects'), { items: firestoreCleanProjects });
-    } catch (e) {
-      console.error('Error writing projects to Firestore:', e);
-    }
+  const handleSaveProjects = (newProjects: Project[]) => {
+    const sanitized = sanitizeLoadedProjects(newProjects);
+    setProjects(sanitized);
+    safeSaveToLocalStorage(PROJECTS_CACHE_KEY, sanitized);
   };
 
-  const handleResetDefaults = async () => {
+  const handleResetDefaults = () => {
     setProjects(PROJECTS_DATA);
     setSiteSettings(DEFAULT_SITE_SETTINGS);
     setMessages([]);
     localStorage.removeItem('mohamed_soliman_projects_v2');
     localStorage.removeItem('mohamed_soliman_site_settings_v1');
-    localStorage.removeItem(MESSAGES_CACHE_KEY);
-    try {
-      await setDoc(doc(db, 'portfolio', 'settings'), DEFAULT_SITE_SETTINGS);
-      await setDoc(doc(db, 'portfolio', 'projects'), { items: PROJECTS_DATA });
-      await setDoc(doc(db, 'portfolio', 'messages'), { items: [] });
-    } catch (e) {
-      console.error('Error resetting Firestore defaults:', e);
-    }
+    localStorage.removeItem(SETTINGS_CACHE_KEY);
+    localStorage.removeItem(PROJECTS_CACHE_KEY);
   };
 
   // Pause Lenis when admin modal is open to let user scroll cleanly inside modal

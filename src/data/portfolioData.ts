@@ -93,7 +93,6 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     "Social Media & Audience Strategy",
     "Full Creative Direction & Consulting"
   ],
-  "adminPassword": "!@#12Bad",
   "aboutHeading": "ARCHITECTING NEXT-GEN DIGITAL EXPERIENCES",
   "aboutBio": "With 5+ years specializing in full-stack engineering, WebGL GLSL shader systems, Gemini AI integration, and digital brand scaling, I engineer platforms that captivate audiences and drive exponential social growth.",
   "yearsExp": "5+",
