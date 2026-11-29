@@ -2,7 +2,7 @@ import {
   buildSessionCookie,
   signAdminToken,
   verifyAdminPassword,
-} from '../_lib/auth';
+} from '../_lib/auth.js';
 import {
   getClientIp,
   HttpError,
@@ -12,8 +12,8 @@ import {
   sendMethodNotAllowed,
   type ApiRequest,
   type ApiResponse,
-} from '../_lib/http';
-import { enforceRateLimit } from '../_lib/rateLimit';
+} from '../_lib/http.js';
+import { enforceRateLimit } from '../_lib/rateLimit.js';
 
 const MAX_BODY_BYTES = 8 * 1024; // 8KB
 const LOGIN_RATE_LIMIT_MAX = 10;
@@ -25,12 +25,12 @@ function delay(ms: number): Promise<void> {
 }
 
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
-  if (req.method !== 'POST') {
-    sendMethodNotAllowed(res, 'POST');
-    return;
-  }
-
   try {
+    if (req.method !== 'POST') {
+      sendMethodNotAllowed(res, 'POST');
+      return;
+    }
+
     const ip = getClientIp(req);
     const rateResult = await enforceRateLimit({
       scope: 'admin_login',

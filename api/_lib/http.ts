@@ -1,5 +1,5 @@
-import type { IncomingMessage, ServerResponse } from 'http';
-import crypto from 'crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import crypto from 'node:crypto';
 
 export interface ApiRequest extends IncomingMessage {
   body?: unknown;

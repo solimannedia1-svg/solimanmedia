@@ -1,5 +1,5 @@
-import crypto from 'crypto';
-import { HttpError, type ApiRequest } from './http';
+import crypto from 'node:crypto';
+import { HttpError, type ApiRequest } from './http.js';
 
 export const SESSION_COOKIE_NAME = 'admin_session';
 const TOKEN_TTL_SECONDS = 12 * 60 * 60; // 12 hours
@@ -13,7 +13,7 @@ interface SessionPayload {
 function getSessionSecret(): string {
   const secret = process.env.ADMIN_SESSION_SECRET;
   if (!secret || typeof secret !== 'string' || !secret.trim()) {
-    throw new HttpError(500, 'Authentication is not configured.');
+    throw new HttpError(500, 'config');
   }
   return secret;
 }
@@ -21,7 +21,7 @@ function getSessionSecret(): string {
 function getAdminPassword(): string {
   const password = process.env.ADMIN_PASSWORD;
   if (!password || typeof password !== 'string' || !password.length) {
-    throw new HttpError(500, 'Authentication is not configured.');
+    throw new HttpError(500, 'config');
   }
   return password;
 }
@@ -61,12 +61,7 @@ export function verifyAdminToken(token: string): boolean {
     return false;
   }
 
-  let secret: string;
-  try {
-    secret = getSessionSecret();
-  } catch {
-    return false;
-  }
+  const secret = getSessionSecret();
 
   const parts = token.split('.');
   if (parts.length !== 2 || !parts[0] || !parts[1]) {

@@ -1,5 +1,5 @@
-import crypto from 'crypto';
-import { getDb } from './_lib/db';
+import crypto from 'node:crypto';
+import { getDb } from './_lib/db.js';
 import {
   getClientIp,
   HttpError,
@@ -9,8 +9,8 @@ import {
   sendMethodNotAllowed,
   type ApiRequest,
   type ApiResponse,
-} from './_lib/http';
-import { enforceRateLimit } from './_lib/rateLimit';
+} from './_lib/http.js';
+import { enforceRateLimit } from './_lib/rateLimit.js';
 
 const MAX_BODY_BYTES = 64 * 1024; // 64KB
 const CONTACT_RATE_LIMIT_MAX = 5;
@@ -19,12 +19,12 @@ const CONTACT_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
-  if (req.method !== 'POST') {
-    sendMethodNotAllowed(res, 'POST');
-    return;
-  }
-
   try {
+    if (req.method !== 'POST') {
+      sendMethodNotAllowed(res, 'POST');
+      return;
+    }
+
     const body = await readJsonBody(req, MAX_BODY_BYTES);
 
     // Honeypot check: if "website" is filled, silently return 200 and store nothing

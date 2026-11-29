@@ -1,5 +1,5 @@
-import { isAdminAuthenticated } from '../_lib/auth';
-import { getDb } from '../_lib/db';
+import { isAdminAuthenticated } from '../_lib/auth.js';
+import { getDb } from '../_lib/db.js';
 import {
   HttpError,
   readJsonBody,
@@ -9,17 +9,17 @@ import {
   stripAdminPassword,
   type ApiRequest,
   type ApiResponse,
-} from '../_lib/http';
+} from '../_lib/http.js';
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1MB
 
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
-  if (req.method !== 'POST') {
-    sendMethodNotAllowed(res, 'POST');
-    return;
-  }
-
   try {
+    if (req.method !== 'POST') {
+      sendMethodNotAllowed(res, 'POST');
+      return;
+    }
+
     if (!isAdminAuthenticated(req)) {
       sendError(res, 401, 'Unauthorized.');
       return;

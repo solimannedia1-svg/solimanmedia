@@ -1,5 +1,5 @@
-import { isAdminAuthenticated } from '../_lib/auth';
-import { getDb } from '../_lib/db';
+import { isAdminAuthenticated } from '../_lib/auth.js';
+import { getDb } from '../_lib/db.js';
 import {
   HttpError,
   sendError,
@@ -9,15 +9,15 @@ import {
   unwrapSettings,
   type ApiRequest,
   type ApiResponse,
-} from '../_lib/http';
+} from '../_lib/http.js';
 
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
-  if (req.method !== 'GET') {
-    sendMethodNotAllowed(res, 'GET');
-    return;
-  }
-
   try {
+    if (req.method !== 'GET') {
+      sendMethodNotAllowed(res, 'GET');
+      return;
+    }
+
     if (!isAdminAuthenticated(req)) {
       sendError(res, 401, 'Unauthorized.');
       return;

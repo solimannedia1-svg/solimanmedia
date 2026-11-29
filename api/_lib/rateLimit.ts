@@ -1,5 +1,5 @@
-import { getDb } from './db';
-import { hashIp } from './http';
+import { getDb } from './db.js';
+import { hashIp } from './http.js';
 
 interface RateLimitOptions {
   scope: string;
