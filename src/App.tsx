@@ -15,6 +15,7 @@ import { StatusDashboard } from './components/StatusDashboard';
 import { Contact } from './components/Contact';
 import { Footer } from './components/Footer';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
+import { Preloader } from './components/Preloader';
 import { DEFAULT_SITE_SETTINGS, PROJECTS_DATA, DEFAULT_GALLERY_ITEMS, PORTRAIT_IMAGE_URL, DEFAULT_BUDGET_OPTIONS } from './data/portfolioData';
 import { Project, SiteSettings, ContactMessage } from './types';
 import { db } from './lib/firebase';
@@ -510,41 +511,11 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen bg-[#111415] text-[#e1e3e4] font-body selection:bg-[#00e3fd] selection:text-[#001f24] overflow-x-hidden">
-      {/* Real-Time Cloud Sync Preloader to ensure zero stale data or project pop-in */}
-      <div
-        className={`fixed inset-0 z-[9999] bg-[#0c0e0f] flex flex-col items-center justify-center transition-all duration-300 ease-out ${
-          isInitialSyncing
-            ? 'opacity-100 pointer-events-auto'
-            : 'opacity-0 pointer-events-none'
-        }`}
-        aria-hidden={!isInitialSyncing}
-      >
-        <div className="flex flex-col items-center space-y-5 max-w-xs px-4 text-center select-none">
-          {/* Glowing Monogram Logo */}
-          <div className="relative w-16 h-16 rounded-2xl bg-[#131719] border border-[#00daf3]/50 flex items-center justify-center shadow-[0_0_35px_rgba(0,218,243,0.3)]">
-            <span className="font-space font-black text-xl text-[#00daf3] tracking-widest">
-              MS
-            </span>
-            <div className="absolute -inset-1 rounded-2xl border border-[#00daf3]/30 animate-pulse pointer-events-none" />
-          </div>
-
-          {/* Identity & Status */}
-          <div className="space-y-1.5">
-            <div className="font-space text-xs sm:text-sm font-bold tracking-[0.25em] text-[#e1e3e4] uppercase">
-              MOHAMED SOLIMAN
-            </div>
-            <div className="font-mono-code text-[10px] tracking-wider text-[#00daf3] uppercase flex items-center justify-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#00daf3] animate-ping" />
-              <span>SYNCING REAL-TIME SYSTEM</span>
-            </div>
-          </div>
-
-          {/* Progress Shimmer */}
-          <div className="w-40 h-1 bg-white/10 rounded-full overflow-hidden relative">
-            <div className="absolute inset-y-0 left-0 bg-gradient-to-r from-transparent via-[#00daf3] to-transparent w-full rounded-full animate-shimmer" />
-          </div>
-        </div>
-      </div>
+      {/* High-End Architectural Preloader */}
+      <Preloader
+        isSyncing={isInitialSyncing}
+        onComplete={() => setIsInitialSyncing(false)}
+      />
 
       {/* Custom Lag Ring Cursor */}
       <CustomCursor />
